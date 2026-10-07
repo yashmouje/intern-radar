@@ -37,7 +37,7 @@ const WORKDAY = [
 const GREENHOUSE = [["Robinhood", "robinhood"], ["Brex", "brex"], ["Affirm", "affirm"], ["Stripe", "stripe"],
   ["Point72", "point72"], ["Carta", "carta"], ["Chime", "chime"], ["SoFi", "sofi"]];
 const ASHBY = [["Ramp", "ramp"], ["Wealthsimple", "wealthsimple"]];
-const WD_TERMS = ["intern", "co-op", "summer 2027", "new grad", "graduate", "analyst", "associate"];
+const WD_TERMS = ["intern", "co-op", "analyst", "associate", "graduate"];
 
 const CA = /Canada|\bCAN\b|, ON\b|, BC\b|, QC\b|, AB\b|, MB\b|, SK\b|, NS\b|, NB\b|Ontario|Quebec|Québec|Alberta|British Columbia|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Toronto|Vancouver|Waterloo|Montreal|Montréal|Edmonton|Calgary|Ottawa|Halifax|Winnipeg/i;
 const US = /USA|United States|, [A-Z]{2}\b(?!,? ?CAN)|New York|Chicago|Boston|San Francisco|Seattle|Austin|Dallas|Charlotte|Atlanta|Denver|Los Angeles|Miami|Washington|Philadelphia|Princeton|Wilmington|McLean|Arlington|Jersey City|Salt Lake|Phoenix|Houston|Minneapolis|St\.? Louis|Columbus|Richmond|Plano|Irvine|Remote, US/i;
@@ -73,7 +73,19 @@ function region(loc, home) {
   return r;
 }
 const daysAgo = s => !s ? 30 : /today/i.test(s) ? 0 : /yesterday/i.test(s) ? 1 : (+(s.match(/(\d+)/) || [0, 30])[1]);
-const get = (url, opt = {}) => fetch(url, { ...opt, signal: AbortSignal.timeout(9000) });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function get(url, opt = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(url, { ...opt, headers: { "user-agent": "intern-radar/1.0", ...(opt.headers || {}) }, signal: AbortSignal.timeout(9000) });
+    if ((r.status === 429 || r.status >= 500) && attempt < 2) { await sleep(800 * (attempt + 1)); continue; }
+    return r;
+  }
+}
+async function pool(items, size, fn) {
+  const out = []; let i = 0;
+  await Promise.all(Array.from({ length: size }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
 
 function pushBiz(rows, co, title, loc, url, ts, home) {
   const cat = bizCategory(title), kind = bizKind(title);
@@ -86,18 +98,18 @@ function pushBiz(rows, co, title, loc, url, ts, home) {
 async function workday([co, host, tenant, site, home], now) {
   const base = host.includes("myworkdaysite") ? `https://${host}.com` : `https://${host}.myworkdayjobs.com`;
   const seen = new Map();
-  await Promise.all(WD_TERMS.map(async term => {
-    for (let offset = 0; offset < 60; offset += 20) {
+  for (const term of WD_TERMS) {               // sequential per employer to stay under rate limits
+    for (let offset = 0; offset < 40; offset += 20) {
       const r = await get(`${base}/wday/cxs/${tenant}/${site}/jobs`, {
         method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: term }),
       });
-      if (!r.ok) return;
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const posts = (await r.json()).jobPostings || [];
       for (const p of posts) if (p.externalPath && !seen.has(p.externalPath)) seen.set(p.externalPath, p);
-      if (posts.length < 20) return;
+      if (posts.length < 20) break;
     }
-  }));
+  }
   const rows = [];
   for (const p of seen.values())
     pushBiz(rows, co, p.title, p.locationsText || "", `${base}/en-US/${site}${p.externalPath}`, now - daysAgo(p.postedOn) * 86400, home);
@@ -148,15 +160,17 @@ module.exports = async (req, res) => {
   try {
     const tech = await track("Simplify", simplify());
     if (!tech.length) throw new Error("Simplify feeds unavailable");
-    const biz = (await Promise.all([
-      ...WORKDAY.map(w => track(`${w[0]} (${w[3]})`, workday(w, now))),
-      ...GREENHOUSE.map(g => track(g[0], greenhouse(g))),
-      ...ASHBY.map(a => track(a[0], ashby(a))),
-    ])).flat();
+    const [wd, rest] = await Promise.all([
+      pool(WORKDAY, 6, w => track(`${w[0]} (${w[3]})`, workday(w, now))),
+      Promise.all([...GREENHOUSE.map(g => track(g[0], greenhouse(g))), ...ASHBY.map(a => track(a[0], ashby(a)))]),
+    ]);
+    const biz = [...wd.flat(), ...rest.flat()];
+    const failed = Object.values(status).filter(v => typeof v === "string").length;
     const dedup = new Map();
     for (const r of [...tech, ...biz]) if (!dedup.has(r[4])) dedup.set(r[4], r);
     const rows = [...dedup.values()].sort((a, b) => b[5] - a[5]);
-    res.setHeader("Cache-Control", "s-maxage=600, stale-while-revalidate=3600");
+    // a thin run (sources rate-limited) is cached briefly so the next request retries
+    res.setHeader("Cache-Control", failed > 4 ? "s-maxage=60" : "s-maxage=600, stale-while-revalidate=3600");
     res.status(200).json({ generated: now, sources: status, rows });
   } catch (e) {
     res.status(502).json({ error: String(e.message || e), sources: status });
