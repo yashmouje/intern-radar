@@ -1,7 +1,6 @@
 // Intern Radar feed.
 // Tech roles: Simplify community feeds. Business roles (accounting, finance, consulting):
 // polled directly from employer job boards (Workday, Greenhouse, Ashby).
-// Cached at Vercel's edge for 10 minutes.
 
 const FEEDS = {
   i: "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
@@ -152,27 +151,39 @@ async function simplify() {
   return rows;
 }
 
+// GET /api/jobs?part=tech  -> Simplify feeds (fast)
+// GET /api/jobs?part=biz   -> employer job boards (slow; ~30 sources)
+// Both are cached at Vercel's CDN with a long stale-while-revalidate window:
+// visitors always get the last good copy instantly while a refresh runs in the background.
+const FRESH = "public, s-maxage=900, stale-while-revalidate=86400";
+const THIN = "public, s-maxage=60, stale-while-revalidate=600";
+
 module.exports = async (req, res) => {
+  const part = new URL(req.url, "http://x").searchParams.get("part") || "tech";
   const now = Math.floor(Date.now() / 1000);
   const status = {};
   const track = (name, p) => p.then(r => { status[name] = r.length; return r; })
                               .catch(e => { status[name] = "error: " + (e.message || e); return []; });
   try {
-    const tech = await track("Simplify", simplify());
-    if (!tech.length) throw new Error("Simplify feeds unavailable");
-    const [wd, rest] = await Promise.all([
-      pool(WORKDAY, 6, w => track(`${w[0]} (${w[3]})`, workday(w, now))),
-      Promise.all([...GREENHOUSE.map(g => track(g[0], greenhouse(g))), ...ASHBY.map(a => track(a[0], ashby(a)))]),
-    ]);
-    const biz = [...wd.flat(), ...rest.flat()];
-    const failed = Object.values(status).filter(v => typeof v === "string").length;
+    let rows, failed = 0;
+    if (part === "biz") {
+      const [wd, rest] = await Promise.all([
+        pool(WORKDAY, 6, w => track(`${w[0]} (${w[3]})`, workday(w, now))),
+        Promise.all([...GREENHOUSE.map(g => track(g[0], greenhouse(g))), ...ASHBY.map(a => track(a[0], ashby(a)))]),
+      ]);
+      rows = [...wd.flat(), ...rest.flat()];
+      failed = Object.values(status).filter(v => typeof v === "string").length;
+    } else {
+      rows = await track("Simplify", simplify());
+      if (!rows.length) throw new Error("Simplify feeds unavailable");
+    }
     const dedup = new Map();
-    for (const r of [...tech, ...biz]) if (!dedup.has(r[4])) dedup.set(r[4], r);
-    const rows = [...dedup.values()].sort((a, b) => b[5] - a[5]);
-    // a thin run (sources rate-limited) is cached briefly so the next request retries
-    res.setHeader("Cache-Control", failed > 4 ? "s-maxage=60" : "s-maxage=600, stale-while-revalidate=3600");
+    for (const r of rows) if (!dedup.has(r[4])) dedup.set(r[4], r);
+    rows = [...dedup.values()].sort((a, b) => b[5] - a[5]);
+    res.setHeader("Cache-Control", failed > 4 ? THIN : FRESH);
     res.status(200).json({ generated: now, sources: status, rows });
   } catch (e) {
+    res.setHeader("Cache-Control", "no-store");
     res.status(502).json({ error: String(e.message || e), sources: status });
   }
 };

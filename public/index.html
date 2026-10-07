@@ -84,7 +84,7 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{re
 function age(t){const h=(NOW-t)/3600;if(h<1)return"now";if(h<24)return Math.floor(h)+"h";const d=Math.floor(h/24);return d<60?d+"d":Math.floor(d/30)+"mo"}
 function Seg({value,set,opts,label}){return html`<div class="seg" role="group" aria-label=${label}>${opts.map(([v,l])=>html`<button key=${v} aria-pressed=${String(value===v)} onClick=${()=>set(v)}>${l}</button>`)}</div>`}
 
-function App(){
+function App({v,bizLoading}){
   const [kind,setKind]=useState(store.get("r.kind","i"));
   const [region,setRegion]=useState(store.get("r.region","ca"));
   const [win,setWin]=useState(store.get("r.win","7"));
@@ -99,7 +99,7 @@ function App(){
   useEffect(()=>store.set("r.applied",applied),[applied]);
   useEffect(()=>setN(80),[kind,region,win,cats,q,view]);
 
-  const pool=useMemo(()=>JOBS.filter(j=>j.k===kind),[kind]);
+  const pool=useMemo(()=>JOBS.filter(j=>j.k===kind),[kind,v]);
   const list=useMemo(()=>{
     const cut=win==="0"?0:NOW-Number(win)*86400, s=q.trim().toLowerCase();
     return pool.filter(j=>
@@ -141,7 +141,7 @@ function App(){
       <div class="row">${CATS.map(c=>html`<button key=${c} class="chip" aria-pressed=${String(cats.includes(c))}
           onClick=${()=>setCats(cats.includes(c)?cats.filter(x=>x!==c):[...cats,c])}>${c}</button>`)}</div>
     </div>
-    <div class="count">${list.length.toLocaleString()} postings · newest first</div>
+    <div class="count">${list.length.toLocaleString()} postings · newest first${bizLoading?" · loading accounting, finance and consulting roles…":""}</div>
     <div class="list">
       ${list.length===0?html`<div class="empty">No postings match. Widen the date window or switch region.</div>`:
         list.slice(0,n).map(j=>{const h=(NOW-j.t)/3600;return html`<div key=${j.url+j.t} class=${"job"+(applied[j.url]?" applied":"")}>
@@ -159,15 +159,23 @@ function App(){
           </div></div>`})}
     </div>
     ${list.length>n?html`<button class="more" onClick=${()=>setN(n+120)}>Show ${Math.min(120,list.length-n)} more</button>`:null}
-    <p class="foot">Tech roles come from the SimplifyJobs community feeds. Accounting, finance and consulting roles are pulled directly from employer job boards (TD, RBC, BMO, CIBC, PwC, RSM, Manulife, Sun Life, Morgan Stanley, BofA and others). Feed refreshes every 10 minutes. Saved and applied marks stay in this browser.</p>
+    <p class="foot">Tech roles come from the SimplifyJobs community feeds. Accounting, finance and consulting roles are pulled directly from employer job boards (TD, RBC, BMO, CIBC, PwC, RSM, Manulife, Sun Life, Morgan Stanley, BofA and others). Feeds refresh in the background every 15 minutes. Saved and applied marks stay in this browser.</p>
   </div>`;
 }
 const root=ReactDOM.createRoot(document.getElementById("app"));
-fetch("/api/jobs").then(r=>r.json()).then(d=>{
-  if(d.error)throw new Error(d.error);
-  JOBS=d.rows.map(r=>({k:r[0],co:r[1],ti:r[2],loc:r[3],url:r[4],t:r[5],cat:CAT[r[6]]||r[6],sp:r[7],reg:r[8],terms:r[9]}));
-  NOW=d.generated; root.render(html`<${App}/>`);
+const toJob=r=>({k:r[0],co:r[1],ti:r[2],loc:r[3],url:r[4],t:r[5],cat:CAT[r[6]]||r[6],sp:r[7],reg:r[8],terms:r[9]});
+let v=0,bizLoading=true;
+const draw=()=>root.render(html`<${App} v=${++v} bizLoading=${bizLoading}/>`);
+const load=part=>fetch("/api/jobs?part="+part).then(r=>r.json()).then(d=>{if(d.error)throw new Error(d.error);return d});
+load("tech").then(d=>{
+  const seen=new Set(JOBS.map(j=>j.url));
+  JOBS=JOBS.concat(d.rows.map(toJob).filter(j=>!seen.has(j.url))).sort((a,b)=>b.t-a.t);
+  NOW=d.generated; draw();
 }).catch(e=>{document.querySelector("#app .sub").textContent="Could not load postings: "+e.message+". Refresh to try again."});
+load("biz").then(d=>{
+  const seen=new Set(JOBS.map(j=>j.url));
+  JOBS=JOBS.concat(d.rows.map(toJob).filter(j=>!seen.has(j.url))).sort((a,b)=>b.t-a.t);
+}).catch(()=>{}).finally(()=>{bizLoading=false;if(v)draw()});
 </script>
 
 </body></html>
