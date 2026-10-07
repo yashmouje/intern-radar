@@ -1,0 +1,173 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Intern Radar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one working column — status strip, sticky filter rail, dense posting ledger */
+:root{
+  --bg:#f3f5f2; --surface:#ffffff; --sunk:#e8ece7; --line:#d5dbd4;
+  --fg:#15201b; --muted:#5d6a63; --accent:#0d6b57; --accent-ink:#ffffff;
+  --fresh:#1f8a4c; --fresh-bg:#dcf2e3; --warm:#a3610c; --warm-bg:#f8ead3; --alert:#b3372f; --alert-bg:#f9e1de;
+  --display:"Familjen Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --body:"Public Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1513; --surface:#161e1b; --sunk:#1d2723; --line:#2a3631;
+  --fg:#e3ebe6; --muted:#93a39b; --accent:#3fc29f; --accent-ink:#06231b;
+  --fresh:#5fd68e; --fresh-bg:#16352a; --warm:#e3a95a; --warm-bg:#3a2c16; --alert:#f0877f; --alert-bg:#3d1f1c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1513; --surface:#161e1b; --sunk:#1d2723; --line:#2a3631;
+  --fg:#e3ebe6; --muted:#93a39b; --accent:#3fc29f; --accent-ink:#06231b;
+  --fresh:#5fd68e; --fresh-bg:#16352a; --warm:#e3a95a; --warm-bg:#3a2c16; --alert:#f0877f; --alert-bg:#3d1f1c; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--body)}
+.wrap{max-width:980px;margin:0 auto;padding-inline:16px;padding-block:20px 48px}
+h1{font:700 1.9rem/1.1 var(--display);letter-spacing:-.02em;margin:0;text-wrap:balance}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px}
+.stamp{font:12px var(--mono);color:var(--muted)}
+.sub{color:var(--muted);margin:.35rem 0 0;max-width:62ch}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:18px 0 14px}
+.strip div{background:var(--surface);padding:10px 12px;min-width:0}
+.strip b{display:block;font:600 1.35rem/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.strip span{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+@media (max-width:560px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rail{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg{display:inline-flex;background:var(--sunk);border-radius:8px;padding:3px;gap:2px}
+.seg button,.chip{font:500 13px var(--body);border:0;background:transparent;color:var(--muted);padding:5px 10px;border-radius:6px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:4px 11px}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+input[type=search]{flex:1 1 220px;min-width:0;font:15px var(--body);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.count{font:12px var(--mono);color:var(--muted);margin:12px 2px 6px}
+.list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.job{display:grid;grid-template-columns:4.2rem minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:11px 14px;border-top:1px solid var(--line)}
+.job:first-child{border-top:0}
+.job.applied{opacity:.55}
+.age{font:600 12px var(--mono);text-align:center;padding:3px 0;border-radius:6px;background:var(--sunk);color:var(--muted);font-variant-numeric:tabular-nums}
+.age.f{background:var(--fresh-bg);color:var(--fresh)}
+.age.w{background:var(--warm-bg);color:var(--warm)}
+.main{min-width:0}
+.co{font:600 14px var(--body)}
+.ti{color:var(--fg);text-decoration:none;display:block;overflow-wrap:anywhere}
+.ti:hover{color:var(--accent);text-decoration:underline}
+.meta{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px}
+.tag{font:600 10.5px var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:1px 6px;border-radius:4px;background:var(--sunk);color:var(--muted)}
+.tag.no{background:var(--alert-bg);color:var(--alert)}
+.tag.ca{background:var(--fresh-bg);color:var(--fresh)}
+.acts{display:flex;gap:4px}
+.ib{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:7px;font:600 12px var(--body);padding:5px 8px;cursor:pointer;white-space:nowrap}
+.ib[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+@media (max-width:560px){.job{grid-template-columns:3.4rem minmax(0,1fr)}.acts{grid-column:2}}
+.more{display:block;margin:14px auto 0;font:600 14px var(--body);background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
+.empty{padding:36px 16px;text-align:center;color:var(--muted)}
+.foot{margin-top:22px;font-size:12.5px;color:var(--muted);max-width:70ch}
+.foot code{font:12px var(--mono)}
+</style>
+<style>*,*::before,*::after{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}</style>
+</head><body>
+
+<div id="app"><div class="wrap"><h1>Intern Radar</h1><p class="sub">Loading postings…</p></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const {useState,useMemo,useEffect}=React;
+const html=htm.bind(React.createElement);
+const CAT={"Software Engineering":"Software","Data Science, AI & Machine Learning":"AI/ML/Data","Hardware Engineering":"Hardware","Product Management":"Product"};
+let JOBS=[],NOW=Date.now()/1000;
+const CATS=["Software","AI/ML/Data","Hardware","Product","Quant","Accounting","Finance","Consulting"];
+const WINDOWS=[["1","24h"],["3","3 days"],["7","7 days"],["30","30 days"],["0","Any time"]];
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+function age(t){const h=(NOW-t)/3600;if(h<1)return"now";if(h<24)return Math.floor(h)+"h";const d=Math.floor(h/24);return d<60?d+"d":Math.floor(d/30)+"mo"}
+function Seg({value,set,opts,label}){return html`<div class="seg" role="group" aria-label=${label}>${opts.map(([v,l])=>html`<button key=${v} aria-pressed=${String(value===v)} onClick=${()=>set(v)}>${l}</button>`)}</div>`}
+
+function App(){
+  const [kind,setKind]=useState(store.get("r.kind","i"));
+  const [region,setRegion]=useState(store.get("r.region","ca"));
+  const [win,setWin]=useState(store.get("r.win","7"));
+  const [cats,setCats]=useState(store.get("r.cats",[]));
+  const [q,setQ]=useState("");
+  const [view,setView]=useState("all");
+  const [saved,setSaved]=useState(store.get("r.saved",{}));
+  const [applied,setApplied]=useState(store.get("r.applied",{}));
+  const [n,setN]=useState(80);
+  useEffect(()=>{store.set("r.kind",kind);store.set("r.region",region);store.set("r.win",win);store.set("r.cats",cats)},[kind,region,win,cats]);
+  useEffect(()=>store.set("r.saved",saved),[saved]);
+  useEffect(()=>store.set("r.applied",applied),[applied]);
+  useEffect(()=>setN(80),[kind,region,win,cats,q,view]);
+
+  const pool=useMemo(()=>JOBS.filter(j=>j.k===kind),[kind]);
+  const list=useMemo(()=>{
+    const cut=win==="0"?0:NOW-Number(win)*86400, s=q.trim().toLowerCase();
+    return pool.filter(j=>
+      (view!=="saved"||saved[j.url])&&(view!=="applied"||applied[j.url])&&
+      j.t>=cut&&(region==="all"||j.reg.includes(region))&&
+      (!cats.length||cats.includes(j.cat))&&
+      (!s||(j.co+" "+j.ti+" "+j.loc).toLowerCase().includes(s)));
+  },[pool,win,region,cats,q,view,saved,applied]);
+
+  const stats=useMemo(()=>({
+    active:pool.length,
+    day:pool.filter(j=>NOW-j.t<86400).length,
+    ca:pool.filter(j=>j.reg.includes("ca")).length,
+    ab:pool.filter(j=>/Edmonton|Calgary|, AB\b|Alberta/.test(j.loc)).length}),[pool]);
+
+  const toggle=(set,obj,url)=>{const o={...obj};o[url]?delete o[url]:o[url]=1;set(o)};
+  const gen=new Date(NOW*1000).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+
+  return html`<div class="wrap">
+    <div class="top"><div><h1>Intern Radar</h1>
+      <p class="sub">Tech, accounting, finance and consulting internships and new-grad roles across Canada and the US, filterable in one place.</p></div>
+      <div class="stamp">updated ${gen}</div></div>
+    <div class="strip">
+      <div><b>${stats.active.toLocaleString()}</b><span>active ${kind==="i"?"internships":"new grad"}</span></div>
+      <div><b>${stats.day}</b><span>posted last 24h</span></div>
+      <div><b>${stats.ca}</b><span>in Canada</span></div>
+      <div><b>${stats.ab}</b><span>in Alberta</span></div>
+    </div>
+    <div class="rail">
+      <div class="row">
+        <${Seg} label="Role type" value=${kind} set=${setKind} opts=${[["i","Internships"],["g","New grad"]]}/>
+        <${Seg} label="Region" value=${region} set=${setRegion} opts=${[["ca","Canada"],["us","USA"],["rm","Remote"],["all","All"]]}/>
+        <${Seg} label="Shortlist" value=${view} set=${setView} opts=${[["all","All"],["saved","Saved "+Object.keys(saved).length],["applied","Applied "+Object.keys(applied).length]]}/>
+      </div>
+      <div class="row">
+        <input id="q" type="search" placeholder="Company, title or city" value=${q} onInput=${e=>setQ(e.target.value)} aria-label="Search postings"/>
+        <${Seg} label="Posted within" value=${win} set=${setWin} opts=${WINDOWS}/>
+      </div>
+      <div class="row">${CATS.map(c=>html`<button key=${c} class="chip" aria-pressed=${String(cats.includes(c))}
+          onClick=${()=>setCats(cats.includes(c)?cats.filter(x=>x!==c):[...cats,c])}>${c}</button>`)}</div>
+    </div>
+    <div class="count">${list.length.toLocaleString()} postings · newest first</div>
+    <div class="list">
+      ${list.length===0?html`<div class="empty">No postings match. Widen the date window or switch region.</div>`:
+        list.slice(0,n).map(j=>{const h=(NOW-j.t)/3600;return html`<div key=${j.url+j.t} class=${"job"+(applied[j.url]?" applied":"")}>
+          <div class=${"age"+(h<24?" f":h<72?" w":"")} title=${new Date(j.t*1000).toDateString()}>${age(j.t)}</div>
+          <div class="main"><div class="co">${j.co}</div>
+            <a class="ti" href=${j.url} target="_blank" rel="noopener">${j.ti}</a>
+            <div class="meta"><span>${j.loc||"Location not listed"}</span>
+              <span class="tag">${j.cat}</span>
+              ${j.reg.includes("ca")?html`<span class="tag ca">CA</span>`:null}
+              ${j.sp===1?html`<span class="tag no">No sponsorship</span>`:j.sp===2?html`<span class="tag no">US citizens</span>`:null}
+              ${j.terms?html`<span>${j.terms}</span>`:null}</div></div>
+          <div class="acts">
+            <button class="ib" aria-pressed=${String(!!saved[j.url])} onClick=${()=>toggle(setSaved,saved,j.url)}>${saved[j.url]?"Saved":"Save"}</button>
+            <button class="ib" aria-pressed=${String(!!applied[j.url])} onClick=${()=>toggle(setApplied,applied,j.url)}>${applied[j.url]?"Applied ✓":"Applied?"}</button>
+          </div></div>`})}
+    </div>
+    ${list.length>n?html`<button class="more" onClick=${()=>setN(n+120)}>Show ${Math.min(120,list.length-n)} more</button>`:null}
+    <p class="foot">Tech roles come from the SimplifyJobs community feeds. Accounting, finance and consulting roles are pulled directly from employer job boards (TD, RBC, BMO, CIBC, PwC, RSM, Manulife, Sun Life, Morgan Stanley, BofA and others). Feed refreshes every 10 minutes. Saved and applied marks stay in this browser.</p>
+  </div>`;
+}
+const root=ReactDOM.createRoot(document.getElementById("app"));
+fetch("/api/jobs").then(r=>r.json()).then(d=>{
+  if(d.error)throw new Error(d.error);
+  JOBS=d.rows.map(r=>({k:r[0],co:r[1],ti:r[2],loc:r[3],url:r[4],t:r[5],cat:CAT[r[6]]||r[6],sp:r[7],reg:r[8],terms:r[9]}));
+  NOW=d.generated; root.render(html`<${App}/>`);
+}).catch(e=>{document.querySelector("#app .sub").textContent="Could not load postings: "+e.message+". Refresh to try again."});
+</script>
+
+</body></html>
